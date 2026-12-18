@@ -1095,6 +1095,8 @@
         state.sickMonthStreak = 0;
         addLog('danger', '【病假扣薪】连续两个月请病假，公司按制度扣了 10% 薪资（-' + cut + ' 元，月薪降至 ' + state.salary + '）。');
       }
+    } else {
+      state.sickMonthStreak = 0;   // 本月没请病假 → 连续中断，计数清零
     }
   }
 

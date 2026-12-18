@@ -2161,6 +2161,32 @@
       RJS.setEventRoll(function () { return 0.1; });
       crossMonth();
       ok('A-08d2 失业（无薪）→ 病假计数清零', S().sickMonthStreak === 0, 'streak=' + S().sickMonthStreak + ' salary=' + S().salary);
+
+      // ---- A-08e 病假连续语义：断月清零，须连续两月才扣薪（T-10） ----
+      dReset();
+      var se = S();
+      baseJob(se);
+      se.health = 10; se.m = 3; se.d = 1;
+      se.mood = 100; se.sta = 100; se.eq = 500; se.int = 100;   // 3→6 月季度绩效分支不触发辞退
+      var eRoll = 0.1;
+      RJS.setEventRoll(function () { return eRoll; });
+      RJS.setLayoffRoll(function () { return 0.99; });
+      crossMonth();                       // 月1：0.1 → 请假 → streak=1
+      var e1 = { streak: S().sickMonthStreak, salary: S().salary };
+      eRoll = 0.9;
+      crossMonth();                       // 月2：0.9 → 没请到病假 → streak 必须清零
+      var e2 = { streak: S().sickMonthStreak, salary: S().salary };
+      eRoll = 0.1;
+      crossMonth();                       // 月3：0.1 → 请假 → streak 重新从 1 计
+      var e3 = { streak: S().sickMonthStreak, salary: S().salary };
+      crossMonth();                       // 月4：0.1 → 再请假 → 连续 2 次 → −10% 并清零
+      var e4 = { streak: S().sickMonthStreak, salary: S().salary };
+      ok('A-08e 病假断月清零：第2月没请→0；连续两月才 −10%（M1=1/M2=0/M3=1/M4=0）',
+        e1.streak === 1 && e1.salary === 10000 &&
+        e2.streak === 0 && e2.salary === 10000 &&
+        e3.streak === 1 && e3.salary === 10000 &&
+        e4.streak === 0 && e4.salary === 9000,
+        'M1=' + JSON.stringify(e1) + ' M2=' + JSON.stringify(e2) + ' M3=' + JSON.stringify(e3) + ' M4=' + JSON.stringify(e4));
     } catch (e) { R.push({ n: 'A-08 组异常', p: false, i: e.message }); }
     try { dReset(); RJS.setLayoffRoll(null); } catch (e2) {}
   })();
