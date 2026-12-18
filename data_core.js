@@ -608,16 +608,16 @@
   ];
 
   /* ================= [数据层] 疾病数据（v3.13 疾病与医疗系统） ================= */
-  // minAge 最低触发年龄；healthLimit 体质低于此值才可能得；cost 治疗费；damage 硬扛扣体质
+  // minAge 最低触发年龄；healthLimit 健康低于此值才可能得；cost 治疗费；damage 硬扛扣健康
   var diseasesData = window.diseasesData = [
-    { id: 'D_COLD',         name: '感冒',     minAge: 0,  healthLimit: 40, cost: 300,   damage: 5 },
-    { id: 'D_GASTRO',       name: '肠胃炎',   minAge: 0,  healthLimit: 40, cost: 800,   damage: 8 },
-    { id: 'D_PNEUMONIA',    name: '肺炎',     minAge: 0,  healthLimit: 30, cost: 5000,  damage: 12 },
-    { id: 'D_FRACTURE',     name: '骨折',     minAge: 0,  healthLimit: 30, cost: 3000,  damage: 15, cause: '下雨路滑，你在台阶上摔了一跤' },
-    { id: 'D_NODULE',       name: '结节',     minAge: 30, healthLimit: 35, cost: 5000,  damage: 10 },
-    { id: 'D_HYPERTENSION', name: '高血压',   minAge: 40, healthLimit: 40, cost: 8000,  damage: 12 },
-    { id: 'D_DIABETES',     name: '糖尿病',   minAge: 40, healthLimit: 35, cost: 10000, damage: 15 },
-    { id: 'D_HEART',        name: '心脏病',   minAge: 45, healthLimit: 30, cost: 30000, damage: 20 }
+    { id: 'D_COLD',         name: '感冒',     minAge: 0,  healthLimit: 60, cost: 300,   damage: 5 },
+    { id: 'D_GASTRO',       name: '肠胃炎',   minAge: 0,  healthLimit: 60, cost: 800,   damage: 8 },
+    { id: 'D_PNEUMONIA',    name: '肺炎',     minAge: 0,  healthLimit: 50, cost: 5000,  damage: 12 },
+    { id: 'D_FRACTURE',     name: '骨折',     minAge: 0,  healthLimit: 50, cost: 3000,  damage: 15, cause: '下雨路滑，你在台阶上摔了一跤' },
+    { id: 'D_NODULE',       name: '结节',     minAge: 30, healthLimit: 55, cost: 5000,  damage: 10 },
+    { id: 'D_HYPERTENSION', name: '高血压',   minAge: 40, healthLimit: 60, cost: 8000,  damage: 12 },
+    { id: 'D_DIABETES',     name: '糖尿病',   minAge: 40, healthLimit: 55, cost: 10000, damage: 15 },
+    { id: 'D_HEART',        name: '心脏病',   minAge: 45, healthLimit: 50, cost: 30000, damage: 20 }
   ];
 
   /* ================= [数据层] 城市 / 地域系统（v3.24） =================
@@ -1189,9 +1189,10 @@
     luck:         { key: 'luck',  label: '运气' },
     money:        { key: 'money', label: '金钱' },
     mood:         { key: 'mood',  label: '心情' },
+    health:       { key: 'health', label: '健康' },   // v3.50：独立健康值 0-100
     stockValue:   { key: 'stockValue', label: '股票市值' }   // v3.22：只进 ATTRS（供 checkRequires/optionMeta），不进 ATTR_ORDER，避免 applyEffects 误结算
   };
-  var ATTR_ORDER = ['intelligence', 'stamina', 'cha', 'will', 'eq', 'luck', 'money', 'mood'];
+  var ATTR_ORDER = ['intelligence', 'stamina', 'cha', 'will', 'eq', 'luck', 'money', 'mood', 'health'];
 
 
   // 快照 / 应用 effects / 生成增减文案
@@ -1306,6 +1307,7 @@
   var HOSPITAL_MIN = 500;
   var HOSPITAL_MAX = 50000;
   var HOSPITAL_STA = 30;                 // 住院后体质恢复到 30
+  var HOSPITAL_HEALTH = 40;              // v3.50：住院后健康至少恢复到 40（只抬不压）
   var HOSPITAL_MOOD_PENALTY = 20;        // 住院心情 -20
   var HOSPITAL_DAYS = 15;                // 住院跳过 15 天
   var HOSPITAL_DEATH = 6;                // 累计「负债住院」达到 6 次才猝死（有钱住院会清零）

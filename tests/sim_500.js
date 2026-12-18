@@ -134,8 +134,9 @@
       for (var w = 0; w < free.length; w++) {
         var wfx = ev.options[free[w]].effects || {};
         var wSta = (typeof wfx.stamina === 'number') ? wfx.stamina : 0;
+        var wHealth = (typeof wfx.health === 'number') ? wfx.health : 0;   // T-07：health 纳入打分
         var wMoney = (typeof wfx.money === 'number') ? wfx.money : 0;
-        var wScore = wSta * 1000 + Math.max(-500, wMoney);
+        var wScore = (wSta + wHealth) * 1000 + Math.max(-500, wMoney);
         if (wScore < worstScore) { worstScore = wScore; worst = free[w]; }
       }
       RJS.simChoose(worst);
@@ -146,9 +147,10 @@
     for (var j = 0; j < free.length; j++) {
       var fx = ev.options[free[j]].effects || {};
       var dSta = (typeof fx.stamina === 'number') ? fx.stamina : 0;
+      var dHealth = (typeof fx.health === 'number') ? fx.health : 0;   // T-07：health 纳入打分（否则永远硬扛疾病）
       var dMoney = (typeof fx.money === 'number') ? fx.money : 0;
       if (dMoney < 0 && Math.abs(dMoney) > s.money * 0.5 && PERSONA !== 'striver') continue;   // 打工人/躺平不买掏空自己的大件；做题家敢买房
-      var score = dSta * 1000 + Math.max(-500, dMoney);
+      var score = (dSta + dHealth) * 1000 + Math.max(-500, dMoney);
       if (score > bestScore) { bestScore = score; best = free[j]; }
     }
     RJS.simChoose(best);

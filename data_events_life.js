@@ -221,12 +221,12 @@
         {
           label: '花钱做详细检查',
           requires: { money: { min: 800 } },
-          effects: { money: -800, stamina: 6, mood: 2 },
+          effects: { money: -800, health: 6, mood: 2 },
           result: '虚惊一场，但医生让你少熬夜。'
         },
         {
           label: '先不管它',
-          effects: { stamina: -5, mood: -6 },
+          effects: { health: -5, mood: -6 },
           result: '你把报告折起来塞进抽屉，继续熬夜。'
         }
       ]
@@ -462,8 +462,8 @@
       weight: 3,
       requires: { minAge: 40, maxAge: 58 },
       options: [
-        { label: '立刻住院检查', requires: { money: { min: 30000 } }, effects: { money: -30000, stamina: 5, mood: -4 }, result: '是良性。你坐在医院门口抽了半包烟。' },
-        { label: '再等等，先忙完这阵', effects: { stamina: -9, mood: -9 }, result: '半年后复查，指标更差了。' }
+        { label: '立刻住院检查', requires: { money: { min: 30000 } }, effects: { money: -30000, health: 5, mood: -4 }, result: '是良性。你坐在医院门口抽了半包烟。' },
+        { label: '再等等，先忙完这阵', effects: { health: -9, mood: -9 }, result: '半年后复查，指标更差了。' }
       ]
     },
     {
@@ -1018,12 +1018,12 @@
         {
           label: '花钱做全面治疗',
           requires: { money: { min: 10000 } },
-          effects: { money: -10000, stamina: 10, mood: 4 },
+          effects: { money: -10000, health: 10, mood: 4 },
           result: '你住院调理了半个月，指标终于降下来了。'
         },
         {
           label: '硬扛，先忙工作',
-          effects: { stamina: -12, mood: -8 },
+          effects: { health: -12, mood: -8 },
           result: '你把报告塞进抽屉，继续熬夜加班。'
         }
       ]
@@ -2387,9 +2387,9 @@
               state.mood = Math.min(moodMaxOf(), state.mood + 10);
               addLog('event', '【体检】结果出来：虚惊一场，只是年纪到了（心情 +10）。');
             } else {
-              state.sta = Math.max(0, state.sta - 6);
+              state.health = Math.max(0, state.health - 6);
               state.mood = Math.max(0, state.mood - 14);
-              addLog('danger', '【体检】查出点东西，需要长期吃药复查（体质 −6，心情 −14）。');
+              addLog('danger', '【体检】查出点东西，需要长期吃药复查（健康 −6，心情 −14）。');
             }
             clampStats();
           }
@@ -2403,7 +2403,7 @@
               state.mood = Math.min(moodMaxOf(), state.mood + 4);
               addLog('event', '【体检】两项都还好，你把报告折起来放进抽屉。');
             } else {
-              state.sta = Math.max(0, state.sta - 3);
+              state.health = Math.max(0, state.health - 3);
               state.mood = Math.max(0, state.mood - 8);
               addLog('danger', '【体检】其中一项不太好，医生让你三个月后再来。');
             }
@@ -2412,7 +2412,7 @@
         },
         {
           label: '塞进抽屉，明年再说',
-          effects: { mood: -6, stamina: -1, luck: -2 },
+          effects: { mood: -6, health: -1, luck: -2 },
           result: '抽屉里已经有前年的、大前年的。它们叠在一起，比今年这本厚一点。'
         }
       ]
@@ -3095,7 +3095,7 @@
       description: '你心里堵得慌。朋友看出你的不对劲，拉着你说：「走，喝酒去，天大的事明天再说。」',
       weight: 5,
       priority: true,
-      requires: { friendFavor: 60, setbackRecent: true, minAge: 18 },
+      requires: { onceEver: true, friendFavor: 60, setbackRecent: true, minAge: 18 },
       options: [
         {
           label: '去，一醉方休',

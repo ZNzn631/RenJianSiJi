@@ -31,7 +31,7 @@ const BATCH = Number(args[1] || (QUICK ? 150 : 100));
 const ROOT = path.resolve(__dirname, '..');
 const GAME = path.join(ROOT, '人间开发.html');
 const SIM = path.join(__dirname, 'sim_500.js');
-const OUT = path.join(os.tmpdir(), 'renjian-siji-sim-result.json');
+const OUT = path.join(os.tmpdir(), 'renjian-siji-sim-result-' + process.pid + '.json');   // T-07：并发安全（每进程独立产物）
 
 const CANDIDATES = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -71,8 +71,8 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
 let seq = 0;
 function runBatch(n) {
   const tag = String(++seq);
-  const tmpHtml = path.join(ROOT, '_sim_batch_' + tag + '.html');
-  const profile = path.join(os.tmpdir(), 'rj-sim-batch-' + tag + '-' + Date.now());
+  const tmpHtml = path.join(ROOT, '_sim_batch_' + process.pid + '_' + tag + '.html');
+  const profile = path.join(os.tmpdir(), 'rj-sim-batch-' + process.pid + '-' + tag + '-' + Date.now());
   const pre = openTag + '\nwindow.__SIM_N_RANDOM__=' + n + ';window.__SIM_N_SMART__=0;'
     + 'window.__SIM_N_PARENT__=0;window.__SIM_N_PARENT_LOW__=0;\n' + closeTag + '\n';
   fs.writeFileSync(tmpHtml, html.replace('</body>', pre + openTag + '\n' + sim + '\n' + closeTag + '\n</body>'), 'utf8');

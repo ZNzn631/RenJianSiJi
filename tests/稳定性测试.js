@@ -969,7 +969,7 @@
     try {
       dReset();
       var s = S();
-      s.age = 30; s.edu = '本科'; s.money = 80000; s.mood = 60; s.sta = 5; s.m = 5; s.d = 15;
+      s.age = 30; s.edu = '本科'; s.money = 80000; s.mood = 60; s.sta = 5; s.health = 5; s.m = 5; s.d = 15;
       s.job = '普通程序员'; s.salary = 15000; s.int = 10;      // 智力远低于岗位要求 130 → 进危机
       s.currentPositionYears = 3; s.totalWorkYears = 3;
       s.married = false; s.loveState = 'dating'; s.inLove = true;
@@ -979,7 +979,7 @@
       RJS.setLayoffRoll(function () { return 0; });            // 强制裁员命中
       RJS.setEventRoll(function () { return 0.05; });          // 疾病必定入队（< 0.10）
 
-      // 三件事同月同时成立：疾病（sta 5）+ 求婚（datingMonths 8 / 可婚）+ 裁员（int 10 < 130）
+      // 三件事同月同时成立：疾病（health 5）+ 求婚（datingMonths 8 / 可婚）+ 裁员（int 10 < 130）
       var el = RJS.eligibleEvents();
       ok('D1a 同月三项条件同时成立（疾病候选 / 求婚可发 / 裁员危机）',
         true, 'eligible=' + el.length + ' inCrisis=' + RJS.inJobCrisis());
@@ -998,7 +998,7 @@
       ok('D1g 疾病事件可正常结算关闭', !eventOpen(), curEventTitle());
 
       // 下个月：求婚应当补上（priority 必发）
-      S().sta = 80;                                            // 抬回健康值，避免再次得病占位
+      S().health = 80;                                          // 抬回健康值，避免再次得病占位
       RJS.setEventRoll(function () { return 0.99; });          // 不再得病
       monthEnd(); clickRest();
       var got = RJS.simPendingEvent();
@@ -1493,7 +1493,7 @@
       /* ---- 弹窗阻塞专项：弹窗开着时继续连点 5 次，时间照常推进、弹窗不被替换 ---- */
       dReset();
       var s2 = S();
-      s2.age = 35; s2.sta = 5; s2.mood = 50; s2.money = 30000;
+      s2.age = 35; s2.sta = 5; s2.health = 5; s2.mood = 50; s2.money = 30000;
       s2.triggeredEvents = []; s2.job = '无业'; s2.salary = 0;
       RJS.setEventRoll(function () { return 0.05; });
       monthEnd(); clickRest();
@@ -1893,6 +1893,170 @@
       try { uiLocked = false; if ($('prologueMask')) $('prologueMask').hidden = true; } catch (x) {}
       R.push({ n: 'P 组异常', p: false, i: e.message });
     }
+  })();
+
+  /* ========================= A-07 · 健康系统联动（v3.50） ========================= */
+  (function healthA07() {
+    try {
+      // A-07a 病了硬扛：扣 health，不扣 sta
+      dReset();
+      var sA = S();
+      sA.age = 30; sA.health = 30; sA.sta = 80; sA.money = 80000; sA.mood = 60; sA.city = 'normal';
+      sA.job = '无业'; sA.salary = 0;
+      sA.m = 5; sA.d = 15;
+      RJS.setEventRoll(function () { return 0.05; });      // < 0.10：必得病；候选第 0 条
+      monthEnd(); clickRest();
+      var evA = RJS.simPendingEvent();
+      var dmgA = 0;
+      if (evA && evA.title.indexOf('生病了') === 0) {
+        var dlA = window.diseasesData || [];
+        for (var iA = 0; iA < dlA.length; iA++) if (evA.title.indexOf(dlA[iA].name) > -1) dmgA = dlA[iA].damage;
+      }
+      var hA0 = S().health, staA0 = S().sta;
+      var toughA = optionByText('硬扛过去');
+      if (toughA) toughA.click();
+      ok('A-07a 病了硬扛：扣 health 不扣 sta',
+        !!toughA && dmgA > 0 && S().health === Math.max(0, hA0 - dmgA) && S().sta === staA0,
+        'title=' + (evA ? evA.title : 'null') + ' health ' + hA0 + '→' + S().health + ' sta ' + staA0 + '→' + S().sta + ' dmg=' + dmgA);
+      $('eventMask').hidden = true;
+
+      // A-07b health ≤ 0：强制住院（health 抬回 40，sta 回 30，未负债危险计数清零）
+      dReset();
+      var sB = S();
+      sB.age = 30; sB.health = 0; sB.sta = 80; sB.money = 5000; sB.mood = 80; sB.city = 'normal';
+      sB.job = '无业'; sB.salary = 0; sB.hospitalCount = 0;
+      sB.m = 5; sB.d = 15;   // 固定非跨年月份，避免跨年 settleHealth 把住院回抬的 40 再扣成 39.5
+      RJS.setEventRoll(function () { return 0.99; });
+      monthEnd();
+      RJS.doAction('study');
+      ok('A-07b health ≤ 0 触发住院（health→40 / sta→30 / 危险计数清零）',
+        S().health === 40 && S().sta === 30 && S().hospitalCount === 0 && S().ended === false,
+        'health=' + S().health + ' sta=' + S().sta + ' hosp=' + S().hospitalCount + ' ended=' + S().ended);
+      $('eventMask').hidden = true;
+
+      // A-07c 体检（详细检查）：只动 health，sta 不变
+      dReset();
+      var sC = S();
+      sC.age = 30; sC.job = '普通文员'; sC.salary = 5000; sC.money = 5000; sC.health = 50; sC.sta = 80; sC.mood = 60; sC.city = 'normal';
+      RJS.openEventById('E_HEALTH');
+      var detC = optionByText('花钱做详细检查');
+      if (detC) detC.click();
+      ok('A-07c 体检（详细检查）只动 health：health +6、sta 不变',
+        !!detC && S().health === 56 && S().sta === 80,
+        'health=' + S().health + ' sta=' + S().sta + ' money=' + S().money + ' mood=' + S().mood);
+      $('eventMask').hidden = true;
+
+      // A-07d 体检（先不管它）：只动 health，sta 不变
+      dReset();
+      var sD = S();
+      sD.age = 30; sD.job = '普通文员'; sD.salary = 5000; sD.money = 5000; sD.health = 50; sD.sta = 80; sD.mood = 60; sD.city = 'normal';
+      RJS.openEventById('E_HEALTH');
+      var ignD = optionByText('先不管它');
+      if (ignD) ignD.click();
+      ok('A-07d 体检（先不管它）只动 health：health −5、sta 不变',
+        !!ignD && S().health === 45 && S().sta === 80,
+        'health=' + S().health + ' sta=' + S().sta + ' mood=' + S().mood);
+      $('eventMask').hidden = true;
+
+      // A-07e 硬扛到 health ≤ 0：onChoose 立即住院
+      dReset();
+      var sE = S();
+      sE.age = 30; sE.health = 3; sE.sta = 80; sE.money = 5000; sE.mood = 60; sE.city = 'normal';
+      sE.job = '无业'; sE.salary = 0; sE.hospitalCount = 0;
+      sE.m = 5; sE.d = 10;
+      RJS.setEventRoll(function () { return 0.05; });
+      monthEnd(); clickRest();
+      var toughE = optionByText('硬扛过去');
+      if (toughE) toughE.click();
+      ok('A-07e 硬扛到 health ≤ 0 立即住院（health→40 / sta→30）',
+        !!toughE && S().health === 40 && S().sta === 30 && S().hospitalCount === 0 && S().ended === false,
+        'health=' + S().health + ' sta=' + S().sta + ' hosp=' + S().hospitalCount + ' ended=' + S().ended);
+      $('eventMask').hidden = true;
+    } catch (e) { R.push({ n: 'A-07 组异常', p: false, i: e.message }); }
+    try { dReset(); } catch (e2) {}
+  })();
+
+  /* ========================= T-08 · 大学必发事件防刷屏（动态）+ priority 静态扫描 ========================= */
+  (function universityPriority() {
+    try {
+      // ---- 动态：指定年级连续推进 3 个月，统计目标事件 openEvent 次数 ----
+      function countOpens(grade, age, evId) {
+        dReset();
+        var s = S();
+        s.age = age; s.edu = '本科'; s.grade = grade;
+        s.housing = 'dorm';
+        s.enteredCollegeMonth = s.y * 12 + s.m;
+        s.summerBreakEnd = 0; s.isSummerBreak = false;
+        s.triggeredEvents = [];
+        s.examLog = [];
+        s.job = '无业'; s.salary = 0;
+        s.mood = 80; s.sta = 80; s.health = 100; s.money = 5000;
+        s.y = 2030; s.m = 3; s.d = 1;            // 连续 3 个月不跨年
+        var cnt = 0;
+        var origOpen = window.openEvent;
+        window.openEvent = function (ev) {
+          if (ev && ev.id === evId) cnt++;
+          return origOpen.apply(this, arguments);
+        };
+        try {
+          for (var k = 0; k < 3; k++) {
+            monthEnd();
+            clickRest();
+            var guard = 0;
+            while (RJS.simPendingEvent() && guard++ < 8) {
+              var b = freeOption();
+              if (!b) break;
+              b.click();
+            }
+          }
+        } finally {
+          window.openEvent = origOpen;
+        }
+        return cnt;
+      }
+
+      var c1 = countOpens(1, 19, 'E_U_COUNSELOR');
+      ok('T-08a 大一连续 3 个月：E_U_COUNSELOR 最多触发 1 次', c1 === 1, 'openCount=' + c1);
+      var c2 = countOpens(3, 20, 'E_U_INTERN_MUST');
+      ok('T-08b 大三连续 3 个月：E_U_INTERN_MUST 最多触发 1 次', c2 === 1, 'openCount=' + c2);
+
+      // ---- 静态扫描：priority:true 事件必须满足 ①onceEver ②选项消费触发条件 ③时令约束 之一 ----
+      function optionConsumes(ev) {
+        var r = ev.requires || {};
+        var keys = Object.keys(r);
+        var joined = '';
+        var opts = ev.options || [];
+        for (var i = 0; i < opts.length; i++) {
+          var o = opts[i];
+          joined += (typeof o.onChoose === 'function' ? String(o.onChoose) : '') + ' ' + JSON.stringify(o.effects || {}) + '\n';
+        }
+        if (keys.indexOf('friendDebt') > -1 && /clearDebt\s*\(/.test(joined)) return 'friendDebt';
+        if (keys.indexOf('friendFavor') > -1 && /favor\s*=\s*Math\.max\([^;]*-/.test(joined)) return 'friendFavor';
+        if (keys.indexOf('friendTag') > -1 && /state\.friends/.test(joined) && /splice|delete|length\s*=\s*0/.test(joined)) return 'friendTag';
+        if (keys.indexOf('job') > -1 && /state\.job\s*=/.test(joined)) return 'job';
+        if (keys.indexOf('loveState') > -1 && /state\.loveState\s*=|startDating\(|state\.married\s*=/.test(joined)) return 'loveState';
+        if (keys.indexOf('grade') > -1 && /state\.grade\s*=/.test(joined)) return 'grade';
+        if (keys.indexOf('housing') > -1 && /state\.housing\s*=/.test(joined)) return 'housing';
+        return '';
+      }
+
+      var pri = (RJS.events || []).filter(function (ev) { return ev.priority === true; });
+      var warn = [];
+      for (var pi = 0; pi < pri.length; pi++) {
+        var ev = pri[pi];
+        var req = ev.requires || {};
+        if (req.onceEver === true) continue;
+        if (req.monthIn !== undefined || req.monthNotIn !== undefined) continue;
+        if (optionConsumes(ev)) continue;
+        warn.push(ev.id + '「' + ev.title + '」requires=' + JSON.stringify(req));
+      }
+      if (warn.length) {
+        for (var wi = 0; wi < warn.length; wi++) note('⚠ 可能每月刷屏: ' + warn[wi]);
+      } else {
+        note('priority 静态扫描：' + pri.length + ' 个 priority 事件全部满足 ①onceEver / ②选项消费 / ③时令约束，无「可能每月刷屏」');
+      }
+    } catch (e) { R.push({ n: 'T-08 组异常', p: false, i: e.message }); }
+    try { dReset(); } catch (e2) {}
   })();
 
   RES.summary = { total: R.length, pass: R.filter(function (x) { return x.p; }).length, fail: R.filter(function (x) { return !x.p; }).length };

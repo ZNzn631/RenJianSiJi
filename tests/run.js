@@ -19,7 +19,7 @@ const ROOT = path.resolve(__dirname, '..');
 const GAME = path.join(ROOT, '人间开发.html');
 const STAB = path.join(__dirname, '稳定性测试.js');
 const ISO = path.join(__dirname, 'event_isolation.js');
-const TMP = path.join(ROOT, '_stability_run.html');
+const TMP = path.join(ROOT, '_stability_run_' + process.pid + '.html');   // T-07：并发安全（每进程独立临时文件）
 
 // 默认两档：宽屏 + 窄屏（Windows 无头窗口最小约 500px，375 由探针里的等效容器覆盖）
 const VIEWS = process.argv[2] ? [process.argv[2]] : ['1366,768', '390,700'];
@@ -63,7 +63,7 @@ function parseMarker(raw, tag) {
 function runOnce(view, idx) {
   const r = spawnSync(EDGE, [
     '--headless=new', '--disable-gpu', '--no-sandbox',
-    '--user-data-dir=' + path.join(os.tmpdir(), 'rj-stability-profile-' + idx),
+    '--user-data-dir=' + path.join(os.tmpdir(), 'rj-stability-profile-' + process.pid + '-' + idx),
     '--virtual-time-budget=180000',
     '--window-size=' + view,
     '--dump-dom', url

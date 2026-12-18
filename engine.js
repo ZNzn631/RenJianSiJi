@@ -798,6 +798,8 @@
     state.eq = Math.max(0, Math.min(500, Math.round(state.eq)));
     state.luck = Math.max(0, Math.min(500, Math.round(state.luck)));
     state.money = Math.round(state.money);
+    // v3.50：健康 0-100，保留小数（年度衰减 0.5/1.5 不取整），只夹边界
+    state.health = Math.max(0, Math.min(100, (typeof state.health === 'number' && isFinite(state.health)) ? state.health : 100));
   }
 
   /* ================= [UI层] 日志 ================= */
@@ -810,7 +812,7 @@
     return {
       int: state.int, sta: state.sta, cha: state.cha,
       will: state.will, eq: state.eq, luck: state.luck,
-      money: state.money, mood: state.mood
+      money: state.money, mood: state.mood, health: state.health
     };
   }
 
@@ -892,6 +894,7 @@
       }
 
       state[meta.key] += v;
+      if (meta.key === 'health') state.health = Math.max(0, Math.min(100, state.health));   // v3.50：effects.health 夹 0-100
     }
   }
 
@@ -1717,6 +1720,7 @@
     var broke = state.money < cost;                          // 现金不足 → 父母/医保垫付（负债）
     state.money -= cost;
     state.sta = HOSPITAL_STA;
+    state.health = Math.max((typeof state.health === 'number') ? state.health : 0, HOSPITAL_HEALTH);   // v3.50：住院把健康抬回至少 40
     state.mood = Math.max(0, state.mood - HOSPITAL_MOOD_PENALTY);
     if (broke) {
       state.hospitalCount = (state.hospitalCount || 0) + 1;
@@ -1742,8 +1746,9 @@
 
   function healthCheck() {
     if (state.ended) return;
-    if (state.sta > 0) return;                               // 体质 > 0：健康，不处理
-    hospitalize();                                           // 体质 ≤ 0：强制住院，不直接死亡
+    var h = (typeof state.health === 'number') ? state.health : 100;
+    if (state.sta > 0 && h > 0) return;                      // 体质、健康都 > 0：不处理
+    hospitalize();                                           // health ≤ 0 或 sta ≤ 0（累倒）：强制住院，不直接死亡
     if ((state.hospitalCount || 0) >= HOSPITAL_DEATH) endLife('health');   // 累计负债住院达到阈值才猝死
   }
 
@@ -1751,13 +1756,14 @@
   var DISEASE_CHANCE = 0.10;          // 每次跨月、符合条件的得病概率
   var pendingDisease = null;          // 待弹出的疾病事件（与 pendingEvent 互斥）
 
-  // 符合条件的疾病：年龄达标 + 体质低于阈值
+  // 符合条件的疾病：年龄达标 + 健康低于阈值（v3.50：改看 health）
   function eligibleDiseases() {
     var age = getAge();
     var out = [];
+    var h = (typeof state.health === 'number') ? state.health : 100;
     for (var i = 0; i < diseasesData.length; i++) {
       var d = diseasesData[i];
-      if (age >= d.minAge && state.sta < d.healthLimit) out.push(d);
+      if (age >= d.minAge && h < d.healthLimit) out.push(d);
     }
     return out;
   }
@@ -1775,15 +1781,15 @@
         {
           label: '去医院治病（¥' + pay + '）',
           meta: '治疗费',
-          effects: { money: -pay, stamina: 2 },
+          effects: { money: -pay, health: 2 },
           result: '你住院治疗了几天，身体慢慢好转。'
         },
         {
           label: '硬扛过去',
-          meta: '体质 -' + d.damage,
-          effects: { stamina: -d.damage },
+          meta: '健康 -' + d.damage,
+          effects: { health: -d.damage },
           result: '你没去医院，硬扛着，身体更差了。',
-          onChoose: function () { if (state.sta <= 0) hospitalize(); }
+          onChoose: function () { if (state.health <= 0) hospitalize(); }
         }
       ]
     };
@@ -2300,7 +2306,7 @@
       luck: asInt(s.luck, 10, 0, 500),
       money: isFinite(Number(s.money)) ? Math.round(Number(s.money)) : 2800,
       mood: asInt(s.mood, 80, 0, moodMaxVal),
-      health: asInt(s.health, 100, 0, 100),   // v3.49：独立健康值 0-100，旧档缺省 100
+      health: (function () { var h = Number(s.health); if (!isFinite(h)) h = 100; return Math.max(0, Math.min(100, Math.round(h * 10) / 10)); })(),   // v3.50：保留 0.5 衰减精度，只夹 0-100
       stockValue: asInt(s.stockValue, 0, 0, 999999999),   // v3.22：旧档缺失 → 0
       stockLockUntil: asInt(s.stockLockUntil, 0, 0, 999999),   // v3.36：持仓锁定月份，旧档缺失 → 0
       streamerBanMonths: asInt(s.streamerBanMonths, 0, 0, 999),   // v3.37：主播封禁剩余月数，旧档缺失 → 0

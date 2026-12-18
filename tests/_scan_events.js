@@ -24,7 +24,7 @@ const scanJs = `
   if (window.eventsData) {
     out = window.eventsData.map(function(ev){
       var r = ev.requires || {};
-      return {
+      var rec = {
         id: ev.id, title: ev.title, weight: ev.weight || 0,
         priority: !!ev.priority, chainOnly: !!ev.chainOnly,
         minAge: r.minAge, maxAge: r.maxAge,
@@ -38,6 +38,13 @@ const scanJs = `
         datingMonths: r.datingMonths, mood: r.mood, money: r.money, intelligence: r.intelligence,
         unemployed: r.unemployed, jobCooldown: r.jobCooldown
       };
+      if (ev.priority === true) {
+        rec.requires = r;
+        rec.options = (ev.options || []).map(function (o) {
+          return { label: o.label, effects: o.effects || {}, onChoose: (typeof o.onChoose === 'function' ? String(o.onChoose) : '') };
+        });
+      }
+      return rec;
     });
   }
   var pre = document.createElement('pre');
@@ -75,6 +82,40 @@ try { fs.unlinkSync(TMP); } catch (err) {}
 
 console.log('诊断 info: ' + JSON.stringify(info));
 console.log('提取事件数: ' + events.length);
+
+// ---- priority 静态扫描：priority:true 必须满足 ①onceEver ②选项消费触发条件 ③时令约束 ----
+function optionConsumes(ev) {
+  var r = ev.requires || {};
+  var keys = Object.keys(r);
+  var joined = '';
+  var opts = ev.options || [];
+  for (var i = 0; i < opts.length; i++) {
+    var o = opts[i];
+    joined += (o.onChoose || '') + ' ' + JSON.stringify(o.effects || {}) + '\n';
+  }
+  if (keys.indexOf('friendDebt') > -1 && /clearDebt\s*\(/.test(joined)) return 'friendDebt:clearDebt()';
+  if (keys.indexOf('friendFavor') > -1 && /favor\s*=\s*Math\.max\([^;]*-/.test(joined)) return 'friendFavor:减好感';
+  if (keys.indexOf('friendTag') > -1 && /state\.friends/.test(joined) && /splice|delete|length\s*=\s*0/.test(joined)) return 'friendTag:删好友';
+  if (keys.indexOf('job') > -1 && /state\.job\s*=/.test(joined)) return 'job:改岗位';
+  if (keys.indexOf('loveState') > -1 && /state\.loveState\s*=|startDating\(|state\.married\s*=/.test(joined)) return 'loveState:改感情态';
+  if (keys.indexOf('grade') > -1 && /state\.grade\s*=/.test(joined)) return 'grade:改年级';
+  if (keys.indexOf('housing') > -1 && /state\.housing\s*=/.test(joined)) return 'housing:改住处';
+  return '';
+}
+var priEvents = events.filter(function (ev) { return ev.priority === true; });
+var priWarnings = [];
+priEvents.forEach(function (ev) {
+  var r = ev.requires || {};
+  if (r.onceEver === true) return;
+  if (r.monthIn !== undefined || r.monthNotIn !== undefined) return;
+  if (optionConsumes(ev)) return;
+  priWarnings.push({ id: ev.id, title: ev.title, requires: r });
+});
+console.log('\n===== priority 静态扫描（可能每月刷屏） =====');
+console.log('priority 事件数: ' + priEvents.length + '，警告: ' + priWarnings.length);
+priWarnings.forEach(function (w) {
+  console.log('⚠ 可能每月刷屏: ' + w.id + '「' + w.title + '」 requires=' + JSON.stringify(w.requires));
+});
 
 function ageText(ev) {
   var a = ev.minAge, b = ev.maxAge;
@@ -195,6 +236,22 @@ md.push('|---|---|---|---|---|');
 events.forEach(function (ev) {
   md.push('| `' + ev.id + '` | ' + ev.title + ' | ' + ageText(ev) + ' | ' + mustText(ev) + ' | ' + mutexText(ev) + ' |');
 });
+md.push('');
+
+// priority 防刷屏扫描
+md.push('## 四、priority 事件防刷屏扫描');
+md.push('');
+md.push('> 规则：`priority: true` 事件必须满足其一——① `requires.onceEver === true`；② 选项消费掉触发条件；③ 时令约束（如 `monthIn`）。否则报「可能每月刷屏」。');
+md.push('');
+if (priWarnings.length === 0) {
+  md.push('全部 **' + priEvents.length + '** 个 `priority: true` 事件均通过，无「可能每月刷屏」警告。');
+} else {
+  md.push('| 事件ID | 标题 | requires | 警告 |');
+  md.push('|---|---|---|---|');
+  priWarnings.forEach(function (w) {
+    md.push('| `' + w.id + '` | ' + w.title + ' | `' + JSON.stringify(w.requires).replace(/\|/g, '\\|') + '` | ⚠ 可能每月刷屏 |');
+  });
+}
 md.push('');
 
 fs.writeFileSync(OUT, md.join('\n'), 'utf8');

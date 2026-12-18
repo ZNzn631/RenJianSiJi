@@ -1578,7 +1578,7 @@
       description: '班级群弹出一条通知：「英语四六级报名今天截止，没报的抓紧。没过四级拿不到学位证。」',
       weight: 5,
       priority: true,
-      requires: { isStudent: true, grade: 1 },   // v3.44：大一才弹（改为班级群通知）
+      requires: { onceEver: true, isStudent: true, grade: 1 },   // v3.44：大一才弹（改为班级群通知）
       options: [
         { label: '立刻报名', effects: { mood: -2, intelligence: 2 }, result: '你在群里回了个「1」，然后打开了报名页面。' },
         { label: '忽略这条通知', effects: { mood: -1 }, result: '你划走了通知，继续刷短视频。' }
@@ -1591,7 +1591,7 @@
       description: '大三了，实习的压力像一块石头压下来。同学们的简历已经改到第九版了。',
       weight: 9,
       priority: true,
-      requires: { isStudent: true, grade: 3 },
+      requires: { onceEver: true, isStudent: true, grade: 3 },
       options: [
         { label: '冲大厂实习', effects: { intelligence: 6, mood: -3 }, result: '你刷了三天面试题，终于拿到了一个大厂的实习 offer。' },
         { label: '小厂也行', effects: { money: 2000, eq: 1 }, result: '你去了一家小公司，虽然薪水不高，但至少有了履历。' },
