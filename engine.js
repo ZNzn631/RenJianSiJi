@@ -755,6 +755,7 @@
       lastJobChangeMonth: 0,                           // 上次入职/跳槽/辞职的绝对月数（年×12+月-1），0 = 从未
       performance: 50,                                 // v3.46：季度绩效 0-100（初始 50 → 绩效系数 1.0）
       perfLowQuarters: 0,                              // v3.46：连续低绩效(<40)季度计数，连续两季触发降薪
+      sickMonthStreak: 0,                              // v3.51：低健康(<20)时累计病假次数，满 2 次扣薪 10% 并清零
       triggeredEvents: [],                             // 已触发过的事件 id（一次性事件用）
       studyCarry: 0,                                   // 智力递减收益的小数余量
       deathStrikes: 0,                                 // 濒死计数：钱不够时抢救两次即结束
@@ -1033,7 +1034,9 @@
 
     var mood = Math.max(0, Math.min(100, state.mood || 0));
     var sta = Math.max(0, Math.min(100, state.sta || 0));
-    var efficiency = Math.max(0, Math.min(1, mood / 100 * 0.5 + sta / 100 * 0.5));
+    var healthVal = (typeof state.health === 'number' && isFinite(state.health)) ? state.health : 100;
+    var healthCoef = healthVal >= 80 ? 1.0 : (healthVal >= 50 ? 0.9 : (healthVal >= 30 ? 0.8 : 0.5));   // v3.51：健康系数
+    var efficiency = Math.max(0, Math.min(1, mood / 100 * 0.5 + sta / 100 * 0.5)) * healthCoef;        // v3.51：效率乘健康系数
     var need = requiredIntelligence();
     var skillMatch = need > 0 ? Math.max(0, Math.min(1, state.int / need)) : 0.5;
     var relation = Math.max(0, Math.min(1, (state.eq || 0) / 500));
@@ -1067,12 +1070,32 @@
       state.perfLowQuarters = 0;
     }
 
-    // 辞退：身体垮 + 业绩差（体质 <20 且绩效 <40）才辞退
-    if ((state.sta || 0) < 20 && perf < 40 && state.salary > 0) {
+    // 辞退：身体垮 + 业绩差（健康 <20 且绩效 <40）才辞退
+    if (healthVal < 20 && perf < 40 && state.salary > 0) {
       doLayoff('健康崩溃');
     }
 
     clampStats();
+  }
+
+  // v3.51：病假月结算——健康 <20 时每月 30% 记一次病假；连续 2 次薪资 −10% 并清零；
+  // health ≥20 或失业（无薪）时清零。只动 sickMonthStreak 与 salary，不碰其它系统。
+  function settleSickLeave() {
+    var h = (typeof state.health === 'number' && isFinite(state.health)) ? state.health : 100;
+    if (!(state.salary > 0) || h >= 20) {
+      state.sickMonthStreak = 0;
+      return;
+    }
+    if (eventRoll() < 0.30) {
+      state.sickMonthStreak = (state.sickMonthStreak || 0) + 1;
+      addLog('warn', '【病假】身体撑不住了，这个月请了一次病假（' + state.sickMonthStreak + '/2）。');
+      if (state.sickMonthStreak >= 2) {
+        var cut = Math.round(state.salary * 0.1);
+        state.salary = Math.max(0, state.salary - cut);
+        state.sickMonthStreak = 0;
+        addLog('danger', '【病假扣薪】连续两个月请病假，公司按制度扣了 10% 薪资（-' + cut + ' 元，月薪降至 ' + state.salary + '）。');
+      }
+    }
   }
 
   // v3.23：股票每月结算。只读/写 state.stockValue，不碰 money / 生活费 / 工资。
@@ -1112,6 +1135,7 @@
 
     // 有工作：月底发薪，顺带消耗体质与心情
     if (state.m % 3 === 0) settlePerformance();   // v3.46：季度绩效先结算，发薪立刻用新系数
+    settleSickLeave();                            // v3.51：病假月结算（低健康 30% 记一次，满 2 次扣薪 10%）
     if (state.salary > 0) {
       if ((state.streamerBanMonths || 0) > 0) {
         // v3.37：主播封禁期不发薪
@@ -2363,6 +2387,7 @@
       currentPositionYears: asInt(s.currentPositionYears, asInt(s.workYears, 0, 0, 80), 0, 80),
       performance: asInt(s.performance, 50, 0, 100),   // v3.46：季度绩效 0-100，旧档缺失 → 50
       perfLowQuarters: asInt(s.perfLowQuarters, 0, 0, 99),   // v3.46：连续低绩效季度计数，旧档缺失 → 0
+      sickMonthStreak: asInt(s.sickMonthStreak, 0, 0, 99),   // v3.51：病假次数，旧档缺失 → 0
       deathStrikes: asInt(s.deathStrikes, 0, 0, 9),
       hospitalCount: asInt(s.hospitalCount, 0, 0, 9),   // v3.9
       studyCarry: isFinite(Number(s.studyCarry)) ? Number(s.studyCarry) : 0,

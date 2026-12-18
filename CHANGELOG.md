@@ -2,6 +2,10 @@
 
 > 说明：本日志从 v3.20 起进行精简记录。聚焦核心系统的演进与重大数值标定。
 
+## [v3.58] - 2026-12-19
+- 🚀 **Feat**: 健康系统第三步 A-08——`settlePerformance` 效率乘健康系数（≥80:1.0 / 50–79:0.9 / 30–49:0.8 / <30:0.5）；辞退条件改为 `health<20 && perf<40`；新增 `sickMonthStreak`（health<20 每月 30% 记病假，满 2 次薪资 −10%，health≥20 / 失业清零）。
+- ⚖️ **Balance**: 1000 局早逝 6.8%（3–15% PASS）· 平凡 11.5%（5–20% PASS）· 无结局 0 · 截断 0；T-09 断言 11 条，总断言 564。
+
 ## [v3.57] - 2026-12-19
 - 🐛 **Fix**: priority 必发事件重复刷屏（F-11）——`E_U_COUNSELOR`（班级群通知/四六级）与 `E_U_INTERN_MUST`（找实习）补 `onceEver: true`；`E_FRIEND_DRINK`（深夜买醉）同补；T-08 加动态断言（大一/大三 3 个月各最多 1 次）+ 全库 priority 静态扫描（17 个 0 警告）；断言 528→542。
 - 🚀 **Feat**: 健康系统第二步 A-07——疾病触发/伤害、治疗、住院、死亡判定迁到 `state.health`；health 进 `ATTR_ORDER`/`applyEffects` 并夹 0–100；8 条疾病 `healthLimit` 重标 50–60；住院健康恢复底线 40；`health<=0 || sta<=0` 均住院；sim 打分纳入 health。

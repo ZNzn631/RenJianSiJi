@@ -2059,6 +2059,112 @@
     try { dReset(); } catch (e2) {}
   })();
 
+  /* ========================= A-08 · 健康系数→绩效 / 病假扣薪（v3.51） ========================= */
+  (function healthPerformanceA08() {
+    try {
+      function crossMonth() { monthEnd(); RJS.advanceDaysAutoSave(1); }
+      function baseJob(s) {
+        s.y = 2027; s.m = 2; s.d = 1;
+        s.age = 30; s.edu = '本科'; s.city = 'normal';
+        s.job = '普通文员'; s.salary = 10000; s.int = 100; s.eq = 0;
+        s.mood = 80; s.sta = 80; s.health = 100; s.moodMax = 100;
+        s.money = 50000; s.currentPositionYears = 0; s.totalWorkYears = 0;
+        s.sickMonthStreak = 0; s.perfLowQuarters = 0; s.performance = 50;
+        s.stockValue = 0; s.married = false; s.kids = 0; s.children = [];
+        s.triggeredEvents = [];
+      }
+
+      // ---- A-08a 健康系数影响绩效（同状态只改 health；4 档系数） ----
+      function perfAtHealth(h) {
+        dReset();
+        var s = S();
+        baseJob(s);
+        s.job = '架构师'; s.salary = 40000; s.int = 350; s.eq = 500;
+        s.mood = 100; s.sta = 100; s.health = h; s.m = 2; s.d = 1;
+        RJS.setEventRoll(function () { return 0.5; });
+        crossMonth();                       // 2 月→3 月：m%3===0 触发 settlePerformance
+        return S().performance;
+      }
+      var ph100 = perfAtHealth(100), ph60 = perfAtHealth(60), ph40 = perfAtHealth(40), ph10 = perfAtHealth(10);
+      ok('A-08a1 health≥80 健康系数 1.0 → 绩效 91', ph100 === 91, 'health=100 perf=' + ph100);
+      ok('A-08a2 health 50-79 系数 0.9 → 绩效 87', ph60 === 87, 'health=60 perf=' + ph60);
+      ok('A-08a3 health 30-49 系数 0.8 → 绩效 83', ph40 === 83, 'health=40 perf=' + ph40);
+      ok('A-08a4 health<30 系数 0.5 → 绩效 71', ph10 === 71, 'health=10 perf=' + ph10);
+
+      // ---- A-08b health<20 且 perf<40 → 辞退 ----
+      dReset();
+      var sb1 = S();
+      baseJob(sb1);
+      sb1.job = '大厂程序员'; sb1.salary = 18000; sb1.int = 180; sb1.eq = 0;
+      sb1.mood = 20; sb1.sta = 10; sb1.health = 10; sb1.m = 2; sb1.d = 1;
+      RJS.setEventRoll(function () { return 0; });
+      RJS.setLayoffRoll(function () { return 0.99; });
+      crossMonth();
+      ok('A-08b1 health<20 且 perf<40 → 辞退（job=无业 / salary=0）',
+        S().job === '无业' && S().salary === 0,
+        'health=' + S().health + ' perf=' + S().performance + ' job=' + S().job + ' salary=' + S().salary);
+
+      dReset();
+      var sb2 = S();
+      baseJob(sb2);
+      sb2.job = '大厂程序员'; sb2.salary = 18000; sb2.int = 180; sb2.eq = 0;
+      sb2.mood = 20; sb2.sta = 10; sb2.health = 20; sb2.m = 2; sb2.d = 1;
+      RJS.setEventRoll(function () { return 0; });
+      RJS.setLayoffRoll(function () { return 0.99; });
+      crossMonth();
+      ok('A-08b2 health=20（非 <20）低绩效 → 不辞退',
+        S().job === '大厂程序员' && S().salary === 18000,
+        'health=' + S().health + ' perf=' + S().performance + ' job=' + S().job + ' salary=' + S().salary);
+
+      dReset();
+      var sb3 = S();
+      baseJob(sb3);
+      sb3.job = '大厂程序员'; sb3.salary = 18000; sb3.int = 180; sb3.eq = 500;
+      sb3.mood = 100; sb3.sta = 100; sb3.health = 10; sb3.m = 2; sb3.d = 1;
+      RJS.setEventRoll(function () { return 0.5; });
+      RJS.setLayoffRoll(function () { return 0.99; });
+      crossMonth();
+      ok('A-08b3 health<20 但 perf≥40 → 不辞退',
+        S().job === '大厂程序员' && S().salary === 18000 && S().performance >= 40,
+        'health=' + S().health + ' perf=' + S().performance + ' job=' + S().job + ' salary=' + S().salary);
+
+      // ---- A-08c 连续两月病假 → 月薪 −10% 且计数清零 ----
+      dReset();
+      var sc = S();
+      baseJob(sc);
+      sc.health = 10; sc.m = 3; sc.d = 1;
+      RJS.setEventRoll(function () { return 0.1; });   // <0.30：连续两个月都记病假
+      crossMonth();                                     // 3→4 月
+      ok('A-08c1 第 1 个月病假：sickMonthStreak=1，月薪不变',
+        S().sickMonthStreak === 1 && S().salary === 10000,
+        'streak=' + S().sickMonthStreak + ' salary=' + S().salary);
+      crossMonth();                                     // 4→5 月
+      ok('A-08c2 连续两月病假：月薪 10000→9000（−10%），病假计数清零',
+        S().salary === 9000 && S().sickMonthStreak === 0,
+        'streak=' + S().sickMonthStreak + ' salary=' + S().salary);
+
+      // ---- A-08d 病假计数清零：health≥20 / 失业（无薪） ----
+      dReset();
+      var sd1 = S();
+      baseJob(sd1);
+      sd1.health = 80; sd1.sickMonthStreak = 1; sd1.m = 3; sd1.d = 1;
+      RJS.setEventRoll(function () { return 0.1; });
+      crossMonth();
+      ok('A-08d1 health≥20 → 病假计数清零（月薪不变）',
+        S().sickMonthStreak === 0 && S().salary === 10000,
+        'streak=' + S().sickMonthStreak + ' salary=' + S().salary);
+
+      dReset();
+      var sd2 = S();
+      baseJob(sd2);
+      sd2.job = '无业'; sd2.salary = 0; sd2.health = 10; sd2.sickMonthStreak = 1; sd2.m = 3; sd2.d = 1;
+      RJS.setEventRoll(function () { return 0.1; });
+      crossMonth();
+      ok('A-08d2 失业（无薪）→ 病假计数清零', S().sickMonthStreak === 0, 'streak=' + S().sickMonthStreak + ' salary=' + S().salary);
+    } catch (e) { R.push({ n: 'A-08 组异常', p: false, i: e.message }); }
+    try { dReset(); RJS.setLayoffRoll(null); } catch (e2) {}
+  })();
+
   RES.summary = { total: R.length, pass: R.filter(function (x) { return x.p; }).length, fail: R.filter(function (x) { return !x.p; }).length };
   var pre = document.createElement('pre');
   pre.id = 'testout';
