@@ -2191,6 +2191,255 @@
     try { dReset(); RJS.setLayoffRoll(null); } catch (e2) {}
   })();
 
+  /* =========================================================
+     T-16C-1 · 程序员选项的真实状态后果（v3.61 失败测试）
+     只通过真实月度事件和实际按钮点击校验；不直接调用事件 onChoose。
+     ========================================================= */
+  (function t16c1CoderConsequences() {
+    var TAG = 'T-16C-1 · ';
+    var OPEN_ID = 'E_CODER_OPENSOURCE';
+    var RESULT_ID = 'E_CODER_OPENSOURCE_RESULT';
+    var AGE35_ID = 'E_CODER_35';
+    // 在隔离夹具中视为已经历过的必发事件，避免优先级抽取盖住被测事件。
+    // 这两个名单只移走无关必发项；被测事件本身仍从未触发开始，经自然跨月进入。
+    var SEED_30 = ['E_WORKPLACE_TRAP', 'E_MARRY_URGE'];
+    var SEED_35 = ['E_LAYOFF_N1', 'E_MID_CRISIS', 'E_MARRY_URGE'];
+
+    function check(label, cond, info) {
+      ok(TAG + label, cond, info === undefined ? '' : String(info));
+    }
+    function snapshot(s) {
+      return {
+        job: s.job, salary: s.salary, totalWorkYears: s.totalWorkYears,
+        currentPositionYears: s.currentPositionYears, lastJobChangeMonth: s.lastJobChangeMonth,
+        money: s.money, mood: s.mood, cha: s.cha, age: s.age, y: s.y, m: s.m
+      };
+    }
+    function show(v) { return JSON.stringify(v); }
+    function chooseText(kw) {
+      var b = optionByText(kw);
+      if (!b) return false;
+      b.click();
+      return true;
+    }
+    function countTriggered(s, id) {
+      return (s.triggeredEvents || []).filter(function (x) { return x === id; }).length;
+    }
+    function fixture(age, seeded, roll) {
+      dReset();
+      var s = S();
+      // 干净的普通程序员状态：月薪非整十，能区分四舍五入；无天赋/持仓/家庭随机支路。
+      s.triggeredEvents = seeded.slice();
+      s.usage = {};
+      s.age = age; s.edu = '本科'; s.job = '普通程序员'; s.salary = 15555;
+      s.y = 2030; s.m = 7; s.d = 31;
+      s.city = 'normal'; s.housing = 'home';
+      s.money = 50000; s.mood = 60; s.sta = 90; s.health = 100;
+      s.int = 120; s.eq = 60; s.cha = 15; s.will = 60; s.luck = 50;
+      s.totalWorkYears = 7; s.currentPositionYears = 3; s.lastJobChangeMonth = 300;
+      s.married = false; s.loveState = 'single'; s.inLove = false; s.datingLove = 0;
+      s.kids = 0; s.children = []; s.friends = [];
+      s.talents = []; s.stockValue = 0; s.pendingExam = null; s.isStudent = false;
+      s.ended = false; s.endingId = ''; s.endReason = ''; s.grade = 0; s.school = '';
+      s.performance = 50; s.sickMonthStreak = 0; s.perfLowQuarters = 0;
+      s.streamerBanMonths = 0; s.severanceLeft = 0;
+      RJS.setEventRoll(function () { return roll; });
+      RJS.setLayoffRoll(function () { return 0.99; });
+      RJS.render();
+      return s;
+    }
+    function openTarget(age, seeded, roll, target, label) {
+      var s = fixture(age, seeded, roll);
+      var clicked = clickRest();
+      var p = RJS.getPendingEvent();
+      var good = clicked && s.age === age && s.m === 8 && !!p && p.id === target && eventOpen();
+      check(label + '｜前置：真实休息按钮跨月，打开目标事件', good,
+        'clicked=' + clicked + ' age=' + s.age + ' date=' + s.y + '-' + s.m + '-' + s.d +
+        ' pending=' + (p && p.id) + ' open=' + eventOpen());
+      return good;
+    }
+
+    function runD1(success) {
+      var oldRandom = Math.random;
+      var label = success ? 'D1-成功分支' : 'D1-失败分支';
+      try {
+        if (!openTarget(30, SEED_30, 0.285, OPEN_ID, label)) return;
+        var s = S();
+        var before = snapshot(s);
+        var targetMonth = s.y * 12 + (s.m - 1);
+        var picked = chooseText('辞职创业');
+        var afterChoose = snapshot(s);
+        var pResult = RJS.getPendingEvent();
+
+        check(label + '｜辞职立即生效：job=无业、salary=0',
+          picked && afterChoose.job === '无业' && afterChoose.salary === 0,
+          'picked=' + picked + ' ' + show({ job: afterChoose.job, salary: afterChoose.salary }));
+        check(label + '｜辞职立即清零：totalWorkYears=0、currentPositionYears=0',
+          afterChoose.totalWorkYears === 0 && afterChoose.currentPositionYears === 0,
+          show({ totalWorkYears: afterChoose.totalWorkYears, currentPositionYears: afterChoose.currentPositionYears }));
+        check(label + '｜辞职立即更新 lastJobChangeMonth',
+          afterChoose.lastJobChangeMonth === targetMonth && afterChoose.lastJobChangeMonth !== before.lastJobChangeMonth,
+          'before=' + before.lastJobChangeMonth + ' after=' + afterChoose.lastJobChangeMonth + ' expected=' + targetMonth);
+        check(label + '｜结果事件恰好经一次链式跳转打开',
+          !!pResult && pResult.id === RESULT_ID && eventOpen() && countTriggered(s, OPEN_ID) === 1,
+          'pending=' + (pResult && pResult.id) + ' open=' + eventOpen() + ' registered=' + countTriggered(s, OPEN_ID));
+
+        var beforeResult = snapshot(s);
+        var expectedMoney = success ? beforeResult.money + 300000 : Math.max(0, beforeResult.money - 30000);
+        var expectedMood = beforeResult.mood + (success ? 8 : -12);
+        var settled = false;
+        try {
+          // 结果事件自己的 onChoose 用 Math.random 决定融资/失败；只在这一步固定分支。
+          Math.random = function () { return success ? 0.2 : 0.7; };
+          settled = chooseText('看看账户');
+        } finally {
+          Math.random = oldRandom;
+        }
+        var afterResult = snapshot(s);
+        var pAfter = RJS.getPendingEvent();
+        check(label + '｜结果正确入账，成功/失败分支与规则一致',
+          settled && afterResult.money === expectedMoney && afterResult.mood === expectedMood &&
+          pAfter === null && !eventOpen(),
+          'settled=' + settled + ' before=' + show({ money: beforeResult.money, mood: beforeResult.mood }) +
+          ' after=' + show({ money: afterResult.money, mood: afterResult.mood }) +
+          ' expected=' + show({ money: expectedMoney, mood: expectedMood }) + ' pending=' + (pAfter && pAfter.id));
+        check(label + '｜结果结算后仍为无业、零月薪',
+          afterResult.job === '无业' && afterResult.salary === 0,
+          show({ job: afterResult.job, salary: afterResult.salary }));
+        check(label + '｜结算后两项工龄仍为0、lastJobChangeMonth保持、一次性登记仅1次',
+          afterResult.totalWorkYears === 0 && afterResult.currentPositionYears === 0 &&
+          afterResult.lastJobChangeMonth === targetMonth && countTriggered(s, OPEN_ID) === 1,
+          show({ totalWorkYears: afterResult.totalWorkYears, currentPositionYears: afterResult.currentPositionYears,
+            lastJobChangeMonth: afterResult.lastJobChangeMonth, expectedMonth: targetMonth,
+            registered: countTriggered(s, OPEN_ID) }));
+
+        var againAllowed = (typeof RJS.simChoose === 'function') ? RJS.simChoose(0) : null;
+        var afterAgain = snapshot(s);
+        check(label + '｜结果已关闭：再次选择返回false，不二次打开或结算',
+          againAllowed === false && RJS.getPendingEvent() === null &&
+          afterAgain.money === afterResult.money && afterAgain.mood === afterResult.mood &&
+          afterAgain.job === afterResult.job && afterAgain.salary === afterResult.salary,
+          'returned=' + againAllowed + ' pending=' + (RJS.getPendingEvent() && RJS.getPendingEvent().id) +
+          ' money=' + afterAgain.money + ' mood=' + afterAgain.mood);
+      } catch (e) {
+        check(label + '｜异常', false, e.message);
+      } finally {
+        Math.random = oldRandom;
+        try { dReset(); RJS.setLayoffRoll(null); } catch (e2) {}
+      }
+    }
+
+    function runD2() {
+      var label = 'D2-降薪苟活';
+      try {
+        if (!openTarget(35, SEED_35, 0.265, AGE35_ID, label)) return;
+        var s = S();
+        var before = snapshot(s);
+        var expectedSalary = Math.round(before.salary * 0.7);
+        var picked = chooseText('降薪苟活');
+        var after = snapshot(s);
+        check(label + '｜月薪变为原值×0.7，按Math.round（15555→10889）',
+          picked && after.salary === expectedSalary,
+          'before=' + before.salary + ' after=' + after.salary + ' expected=' + expectedSalary);
+        check(label + '｜职业、总工龄、当前岗位工龄均不变',
+          after.job === before.job && after.totalWorkYears === before.totalWorkYears &&
+          after.currentPositionYears === before.currentPositionYears,
+          'before=' + show({ job: before.job, totalWorkYears: before.totalWorkYears, currentPositionYears: before.currentPositionYears }) +
+          ' after=' + show({ job: after.job, totalWorkYears: after.totalWorkYears, currentPositionYears: after.currentPositionYears }));
+        check(label + '｜选项立即结算 money−3000、mood−8',
+          picked && after.money === before.money - 3000 && after.mood === before.mood - 8,
+          'before=' + show({ money: before.money, mood: before.mood }) +
+          ' after=' + show({ money: after.money, mood: after.mood }));
+        check(label + '｜不进入结果事件，选择后立即关闭',
+          picked && RJS.getPendingEvent() === null && !eventOpen(),
+          'pending=' + (RJS.getPendingEvent() && RJS.getPendingEvent().id) + ' open=' + eventOpen());
+
+        // 再过一个普通月（八月底→九月一日），真实结算发薪后校验不会二次扣薪或重新打开。
+        monthEnd();
+        var advanced = clickRest();
+        var next = snapshot(s);
+        var nextPending = RJS.getPendingEvent();
+        check(label + '｜之后月份不重复触发、不二次降薪',
+          advanced && next.m === 9 && next.salary === expectedSalary && next.job === after.job &&
+          next.totalWorkYears === after.totalWorkYears && next.currentPositionYears === after.currentPositionYears &&
+          countTriggered(s, AGE35_ID) === 1 && (!nextPending || nextPending.id !== AGE35_ID),
+          'advanced=' + advanced + ' month=' + next.m + ' salary=' + next.salary + ' expected=' + expectedSalary +
+          ' job=' + next.job + ' registered=' + countTriggered(s, AGE35_ID) +
+          ' pending=' + (nextPending && nextPending.id));
+      } catch (e) {
+        check(label + '｜异常', false, e.message);
+      } finally {
+        try { dReset(); RJS.setLayoffRoll(null); } catch (e2) {}
+      }
+    }
+
+    function runMaintainControl() {
+      var label = '对照-维护社区';
+      try {
+        if (!openTarget(30, SEED_30, 0.285, OPEN_ID, label)) return;
+        var s = S();
+        var before = snapshot(s);
+        var picked = chooseText('维护社区');
+        var after = snapshot(s);
+        check(label + '｜不改职业、月薪、两项工龄和lastJobChangeMonth',
+          picked && after.job === before.job && after.salary === before.salary &&
+          after.totalWorkYears === before.totalWorkYears && after.currentPositionYears === before.currentPositionYears &&
+          after.lastJobChangeMonth === before.lastJobChangeMonth,
+          'before=' + show({ job: before.job, salary: before.salary, totalWorkYears: before.totalWorkYears,
+            currentPositionYears: before.currentPositionYears, lastJobChangeMonth: before.lastJobChangeMonth }) +
+          ' after=' + show({ job: after.job, salary: after.salary, totalWorkYears: after.totalWorkYears,
+            currentPositionYears: after.currentPositionYears, lastJobChangeMonth: after.lastJobChangeMonth }));
+        check(label + '｜不进入结果事件，直接关闭',
+          picked && RJS.getPendingEvent() === null && !eventOpen(),
+          'picked=' + picked + ' pending=' + (RJS.getPendingEvent() && RJS.getPendingEvent().id) + ' open=' + eventOpen());
+        check(label + '｜只结算原效果：cha+5、mood+3、money不变',
+          after.cha === before.cha + 5 && after.mood === before.mood + 3 && after.money === before.money,
+          'before=' + show({ cha: before.cha, mood: before.mood, money: before.money }) +
+          ' after=' + show({ cha: after.cha, mood: after.mood, money: after.money }));
+      } catch (e) {
+        check(label + '｜异常', false, e.message);
+      } finally {
+        try { dReset(); RJS.setLayoffRoll(null); } catch (e2) {}
+      }
+    }
+
+    function runTakeMoneyControl() {
+      var label = '对照-拿钱走人';
+      try {
+        if (!openTarget(35, SEED_35, 0.265, AGE35_ID, label)) return;
+        var s = S();
+        var before = snapshot(s);
+        var targetMonth = s.y * 12 + (s.m - 1);
+        var picked = chooseText('拿钱走人');
+        var after = snapshot(s);
+        check(label + '｜原离职结算不变：无业、零月薪、两项工龄清零、lastJobChangeMonth更新',
+          picked && after.job === '无业' && after.salary === 0 &&
+          after.totalWorkYears === 0 && after.currentPositionYears === 0 &&
+          after.lastJobChangeMonth === targetMonth && after.lastJobChangeMonth !== before.lastJobChangeMonth,
+          'picked=' + picked + ' ' + show({ job: after.job, salary: after.salary,
+            totalWorkYears: after.totalWorkYears, currentPositionYears: after.currentPositionYears,
+            lastJobChangeMonth: after.lastJobChangeMonth }) + ' expectedMonth=' + targetMonth);
+        check(label + '｜原补偿不变：money+60000、mood−6，且不进入结果事件',
+          picked && after.money === before.money + 60000 && after.mood === before.mood - 6 &&
+          RJS.getPendingEvent() === null && !eventOpen() && countTriggered(s, AGE35_ID) === 1,
+          'before=' + show({ money: before.money, mood: before.mood }) +
+          ' after=' + show({ money: after.money, mood: after.mood }) +
+          ' pending=' + (RJS.getPendingEvent() && RJS.getPendingEvent().id) +
+          ' registered=' + countTriggered(s, AGE35_ID));
+      } catch (e) {
+        check(label + '｜异常', false, e.message);
+      } finally {
+        try { dReset(); RJS.setLayoffRoll(null); } catch (e2) {}
+      }
+    }
+
+    runD1(true);
+    runD1(false);
+    runD2();
+    runMaintainControl();
+    runTakeMoneyControl();
+  })();
+
   RES.summary = { total: R.length, pass: R.filter(function (x) { return x.p; }).length, fail: R.filter(function (x) { return !x.p; }).length };
   var pre = document.createElement('pre');
   pre.id = 'testout';
