@@ -2706,7 +2706,7 @@
       title: '举手之劳',
       description: '你在路口扶了一位摔倒的老人，送到医院、垫了两百块。一周后，一辆黑色的车停在你楼下。',
       weight: 2,
-      requires: { minAge: 12 },
+      requires: { onceEver: true, minAge: 12 },
       options: [
         {
           label: '收下感谢费',
@@ -2730,7 +2730,7 @@
       title: '远房亲戚',
       description: '一个你只在户口本上见过名字的远房亲戚走了。律师打电话来，说留了一份东西给你。',
       weight: 2,
-      requires: { minAge: 18 },
+      requires: { onceEver: true, minAge: 18 },
       options: [
         {
           label: '全部收下',
@@ -3301,7 +3301,7 @@
       title: '网文爆火',
       description: '你随手写的那本小说，突然上了平台的热搜榜。编辑连夜打来电话，要跟你签长约。',
       weight: 4,
-      requires: { skill: { writing: 50 }, minAge: 18 },
+      requires: { onceEver: true, skill: { writing: 50 }, minAge: 18 },
       options: [
         { label: '签长约，吃一波红利', effects: { money: 8000, mood: 10, stamina: -3 }, result: '你签了字。第二天，银行卡里多了一笔你从没见过的数。' },
         { label: '慢慢写，不急着变现', effects: { mood: 5, will: 5 }, result: '你把合同放进了抽屉。故事还没讲完，先别急着卖。' }

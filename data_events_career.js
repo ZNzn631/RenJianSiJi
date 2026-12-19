@@ -1319,7 +1319,7 @@
       title: '35 岁大限',
       description: 'HR 把你请进会议室，桌上放着一份 N+1 的补偿协议：「公司需要年轻血液，你懂的。」',
       weight: 3,
-      requires: { job: '普通程序员', minAge: 22 },
+      requires: { onceEver: true, job: '普通程序员', minAge: 35 },
       options: [
         { label: '拿钱走人', effects: { money: 60000, mood: -6 }, result: '你签了字，抱着纸箱走出大楼。外面阳光很好，你不知道该往哪走。', onChoose: function () { state.job = '无业'; state.salary = 0; state.totalWorkYears = 0; state.currentPositionYears = 0; markJobChange(); } },
         { label: '降薪苟活', effects: { money: -3000, mood: -8 }, result: '你接受了降薪 30%。工位保住了，但每天路过那张协议，心里都堵得慌。' }
@@ -1330,7 +1330,7 @@
       title: '开源爆火',
       description: '你随手开源的项目突然火了，GitHub 星标一夜破万，投资人找上门来。',
       weight: 2,
-      requires: { job: '普通程序员', minAge: 22 },
+      requires: { onceEver: true, job: '普通程序员', minAge: 22 },
       options: [
         { label: '辞职创业', effects: { mood: -4 }, result: '你辞了职，把全部身家押在了这个项目上。', nextEventId: 'E_CODER_OPENSOURCE_RESULT' },
         { label: '维护社区，积攒声誉', effects: { cha: 5, mood: 3 }, result: '你利用业余时间维护项目，成了圈子里小有名气的人。' }
